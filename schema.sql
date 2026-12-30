@@ -1,0 +1,16 @@
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE TABLE IF NOT EXISTS pdfs (
+    id SERIAL PRIMARY KEY,
+    filename TEXT NOT NULL,
+    session_id TEXT NOT NULL UNIQUE,
+    file_hash TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS chunks (
+    id SERIAL PRIMARY KEY,
+    pdf_id INTEGER NOT NULL REFERENCES pdfs(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    embedding vector(384) NOT NULL,
+    page_number INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chunks_pdf_id_idx ON chunks (pdf_id);

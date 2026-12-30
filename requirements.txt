@@ -1,0 +1,9 @@
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+anthropic>=0.84,<1
+sentence-transformers>=3.4,<6
+langchain-text-splitters>=0.3,<2
+psycopg2-binary>=2.9,<3
+pypdf>=5,<7
+python-dotenv>=1,<2
+python-multipart>=0.0.20,<1
