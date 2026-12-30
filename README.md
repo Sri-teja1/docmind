@@ -1,120 +1,84 @@
-# DocMind - AI-Powered PDF Chat Assistant
+# DocMind
 
-DocMind is a full stack AI application that lets users upload PDF documents and ask questions in natural language. It uses semantic search to find relevant content and streams AI-generated answers in real time using Claude AI.
+**Retrieval-augmented PDF analysis and streaming document Q&A**
 
-## Live Demo
+[![CI](https://github.com/Sri-teja1/docmind/actions/workflows/ci.yml/badge.svg)](https://github.com/Sri-teja1/docmind/actions/workflows/ci.yml)
 
-Previous AWS deployment: https://d1trzl7talcx36.cloudfront.net (availability depends on the configured cloud services).
+`Python` · `FastAPI` · `React` · `pgvector` · `Claude`
 
----
+[Overview](#overview) · [Architecture](#architecture) · [Local setup](#local-setup) · [Verification](#verification)
+
+## Overview
+
+DocMind is a full-stack AI application for asking questions about text-based PDF documents. It retrieves relevant passages through vector similarity search and streams grounded responses from an LLM.
+
+**Status:** Local development; AWS redeployment planned.
 
 ## Features
 
-- Upload text-based PDFs up to 10 MB and start chatting instantly
-- Streaming AI responses powered by Anthropic Claude
-- Semantic search using pgvector for accurate answers
-- Multi-PDF support with mid-chat document switching
-- Duplicate PDF detection via SHA-256 file hashing
-- Edge case handling: empty PDFs, file size limits, network errors
-- Clean minimal chat UI with auto scroll
+- PDF ingestion, page-aware text extraction and chunking (up to 10 MB)
+- Vector embeddings and top-five semantic retrieval with pgvector
+- Streaming Claude responses through Server-Sent Events (SSE)
+- Multi-document selection and SHA-256 duplicate detection
+- Input validation, error handling and page references when available
 
----
+## Tech stack
 
-## Tech Stack
-
-### Backend
-- Python, FastAPI
-- PostgreSQL with pgvector extension
-- sentence-transformers (all-MiniLM-L6-v2) for embeddings
-- Anthropic Claude API with streaming (SSE)
-- LangChain RecursiveCharacterTextSplitter
-- pypdf for text extraction
-
-### Frontend
-- React (Vite 5)
-- Tailwind CSS v4
-- Server-Sent Events for streaming responses
-
-### Cloud (AWS)
-- EC2 - FastAPI backend with systemd process management
-- RDS - PostgreSQL database
-- S3 - Static frontend hosting
-- CloudFront - CDN with HTTPS
-- Elastic IP - Fixed backend IP address
-
-### Other
-- nginx as reverse proxy
-- Let's Encrypt SSL certificate
-- Git, GitHub for version control
-
----
+| Layer | Technology |
+| :--- | :--- |
+| Interface | React, Vite, Tailwind CSS |
+| API | FastAPI, Python, SSE |
+| Retrieval | PostgreSQL, pgvector, sentence-transformers |
+| Ingestion | pypdf, LangChain text splitters |
+| Model | Anthropic Claude |
+| Verification | pytest, ESLint, Vite, GitHub Actions |
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    A[React interface] --> B[FastAPI]
+    B --> C[PDF extraction and chunking]
+    C --> D[Sentence embeddings]
+    D --> E[(PostgreSQL and pgvector)]
+    B --> F[Semantic retrieval]
+    E --> F
+    F --> G[Claude API]
+    G -->|SSE answer| A
 ```
-User Browser
-    -> CloudFront (HTTPS CDN)
-        -> S3 (React frontend)
-    -> nginx + Let's Encrypt (HTTPS)
-        -> EC2 (FastAPI backend)
-            -> RDS PostgreSQL + pgvector
-            -> Anthropic Claude API
+
+Text is extracted by page, split into 500-character chunks with 50-character overlap, and embedded using all-MiniLM-L6-v2. The five closest passages are passed to Claude as context.
+
+## Repository structure
+
+```text
+docmind/
+├── docmind-frontend/  # React interface and API client
+├── tests/             # API and PDF-processing tests
+├── main.py            # FastAPI application
+├── schema.sql         # PostgreSQL and pgvector schema
+├── compose.yaml       # Local database service
+├── requirements.txt
+└── .env.example
 ```
 
-### How it works
+## Local setup
 
-1. User uploads a PDF
-2. Backend extracts text page by page using pypdf
-3. Text is split into 500-character chunks with 50-character overlap
-4. Chunks are embedded using sentence-transformers and stored in PostgreSQL with pgvector
-5. User asks a question
-6. Question is embedded and compared against stored chunks using cosine similarity
-7. Top 5 relevant chunks are sent as context to Claude
-8. Claude streams the answer back token by token via SSE
-
----
-
-## Local Development
-
-### Prerequisites
-- Python 3.10+
-- Node.js 20+
-- PostgreSQL with pgvector extension
-- Anthropic API key
-
-### Backend Setup
+Requires Python 3.10+, Node.js 20+, Docker (or PostgreSQL with pgvector), and an Anthropic API key.
 
 ```bash
-# Clone the repo
 git clone https://github.com/Sri-teja1/docmind.git
 cd docmind
-
-# Create virtual environment
+docker compose up -d db
 python3 -m venv .venv
 source .venv/bin/activate
-
-# Install dependencies
 pip install -r requirements.txt
-
-# Create .env file
 cp .env.example .env
-# Add your ANTHROPIC_API_KEY and DATABASE_URL
-
-# Run the backend
+# Set ANTHROPIC_API_KEY and DATABASE_URL in .env
 uvicorn main:app --reload
 ```
 
-### Database Setup
-
-Start PostgreSQL with pgvector using Docker Compose:
-
-```bash
-docker compose up -d db
-```
-
-Alternatively, create a PostgreSQL database and apply `schema.sql` with `psql`. Add its connection URL to the backend `.env` file. The included Compose password is for local development only.
-
-### Frontend Setup
+In another terminal:
 
 ```bash
 cd docmind-frontend
@@ -123,100 +87,27 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173)
+Open http://localhost:5173. API documentation is available locally at http://localhost:8000/docs. The Compose password is for development only; use `schema.sql` if configuring a separate database.
 
----
+## Configuration
 
-## Deployment
+| Variable | Purpose |
+| :--- | :--- |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `ANTHROPIC_API_KEY` | Claude API credentials (server only) |
+| `ANTHROPIC_MODEL` | Optional model selection |
+| `CORS_ORIGINS` | Allowed frontend origins |
+| `VITE_API_BASE_URL` | Frontend API address (default: localhost:8000) |
 
-### Backend (EC2)
+Never commit credentials or real environment files.
 
-```bash
-# SSH into EC2
-ssh -i your-key.pem ubuntu@your-ec2-ip
+### API
 
-# Clone and install
-git clone https://github.com/Sri-teja1/docmind.git
-cd docmind
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-# Create .env with production values
-nano .env
-
-# Set up systemd service
-sudo systemctl enable docmind
-sudo systemctl start docmind
-```
-
-### Frontend (S3 + CloudFront)
-
-```bash
-cd docmind-frontend
-VITE_API_BASE_URL=https://your-backend-host npm run build
-aws s3 sync dist/ s3://your-bucket-name --delete
-aws cloudfront create-invalidation --distribution-id YOUR_ID --paths "/*"
-```
-
----
-
-## API Endpoints
-
-### POST /upload
-Uploads and processes a PDF file.
-
-**Request:** multipart/form-data with `file` field
-
-**Response:**
-```json
-{
-  "session_id": "uuid",
-  "chunks_stored": 42
-}
-```
-
-### POST /ask
-Asks a question about an uploaded PDF.
-
-**Request:**
-```json
-{
-  "session_id": "uuid",
-  "question": "What is this document about?"
-}
-```
-
-**Response:** Server-Sent Events stream
-```
-data: {"text": "This"}
-data: {"text": " document"}
-data: [DONE]
-```
-
----
-
-## Environment Variables
-
-```
-ANTHROPIC_API_KEY=your_anthropic_api_key
-DATABASE_URL=postgresql://user:password@host:5432/docmind
-```
-
----
-
-## What I Learned
-
-Building DocMind from scratch taught me:
-
-- Full stack AI engineering from data ingestion to LLM integration
-- Vector embeddings and semantic search with pgvector
-- Streaming responses with Server-Sent Events
-- React fundamentals: components, state, props, hooks
-- AWS deployment: EC2, RDS, S3, CloudFront
-- Production concerns: CORS, HTTPS, process management, error handling
-
----
+| Method | Endpoint | Purpose |
+| :--- | :--- | :--- |
+| GET | `/health` | Process liveness |
+| POST | `/upload` | Multipart PDF ingestion; returns session ID |
+| POST | `/ask` | JSON session ID and question; returns SSE answer |
 
 ## Verification
 
@@ -229,12 +120,18 @@ npm run lint
 npm run build
 ```
 
-The API tests use actual PDF extraction and HTTP requests to the app, with mocked database, embeddings and Claude services. The `/health` endpoint checks API process liveness. The full RAG workflow needs configured PostgreSQL/pgvector, an embedding-model download, and an Anthropic key.
+API tests exercise PDF extraction and HTTP requests with mocked database, embeddings and Claude services. The full RAG workflow requires a configured database, embedding model and valid API key. Review [CI results](https://github.com/Sri-teja1/docmind/actions).
 
-DocMind is a personal-project demo, not a multi-tenant production service. Uploaded documents are stored in PostgreSQL and retrieved text is sent to the configured Anthropic API. Do not expose a public instance with sensitive PDFs without authentication and per-user document access controls.
+## Deployment
 
-## Author
+Planned AWS architecture: S3 + CloudFront for the frontend, EC2 or a container service for FastAPI, and private RDS PostgreSQL with pgvector. Add HTTPS, secret management, authentication, per-user document isolation and usage limits before exposing a public instance.
 
-Developed by Sri Teja Kale
+## Limitations
 
-Built with FastAPI, pgvector, React, and Anthropic Claude API.
+- Text-based PDFs only; scanned images are not OCR-processed.
+- AI answers can be incomplete or inaccurate. Review document passages for important decisions.
+- This is a personal-project prototype, not yet a multi-tenant production service. Do not upload sensitive documents to an unprotected public instance.
+
+---
+
+**Developed by Sri Teja Kale** · [Portfolio](https://sri-teja1.github.io/portfolio/) · [LinkedIn](https://www.linkedin.com/in/sritejakale/)
